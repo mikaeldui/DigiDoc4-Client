@@ -54,6 +54,7 @@ class MacMenuBar {};
 #include <QtGui/QFileOpenEvent>
 #include <QtGui/QFontDatabase>
 #include <QtGui/QScreen>
+#include <QtGui/QStyleHints>
 #include <QtNetwork/QNetworkProxy>
 #include <QtNetwork/QSslCertificate>
 #include <QtNetwork/QSslConfiguration>
@@ -62,6 +63,7 @@ class MacMenuBar {};
 #include <QtWidgets/QProgressBar>
 #include <QtWidgets/QProgressDialog>
 #include <QtWidgets/QToolTip>
+#include <QtWidgets/QWidget>
 
 #ifdef Q_OS_WIN32
 #include <qt_windows.h>
@@ -76,6 +78,113 @@ static auto& applicationLog()
 		QFile file;
 	} log;
 	return log;
+}
+
+static QString darkColor(QString color, bool background, bool border)
+{
+	color = color.toUpper();
+	if(background)
+	{
+		if(color == QLatin1String("#FFFFFF") || color == QLatin1String("#FCFCFC") ||
+			color == QLatin1String("#ECECEC"))
+			return QStringLiteral("#20252D");
+		if(color == QLatin1String("#F5F5F5") || color == QLatin1String("#F3F5F7") ||
+			color == QLatin1String("#F0F0F2") || color == QLatin1String("#EDF1F6"))
+			return QStringLiteral("#2A3039");
+		if(color == QLatin1String("#EAF1F8"))
+			return QStringLiteral("#303B49");
+		if(color == QLatin1String("#BFD3E8"))
+			return QStringLiteral("#3D4D61");
+		if(color == QLatin1String("#B5BFCF") || color == QLatin1String("#E7EAEF") ||
+			color == QLatin1String("#C4CBD8"))
+			return QStringLiteral("#414A57");
+		if(color == QLatin1String("#FAE7C9") || color == QLatin1String("#FDF7EE"))
+			return QStringLiteral("#463B29");
+		if(color == QLatin1String("#FAC9C9") || color == QLatin1String("#F5EBED"))
+			return QStringLiteral("#482B32");
+		if(color == QLatin1String("#E1C1C6"))
+			return QStringLiteral("#5A3A40");
+		if(color == QLatin1String("#EAF8EA"))
+			return QStringLiteral("#293D2A");
+		if(color == QLatin1String("#B9D9EB"))
+			return QStringLiteral("#263642");
+		return color;
+	}
+
+	if(border)
+	{
+		if(color == QLatin1String("#003168"))
+			return QStringLiteral("#557BA8");
+		if(color == QLatin1String("#FFFFFF") || color == QLatin1String("#FCFCFC") ||
+			color == QLatin1String("#ECECEC") || color == QLatin1String("#F5F5F5") ||
+			color == QLatin1String("#F3F5F7") || color == QLatin1String("#F0F0F2") ||
+			color == QLatin1String("#EDF1F6") || color == QLatin1String("#B5BFCF") ||
+			color == QLatin1String("#E7EAEF") || color == QLatin1String("#C4CBD8"))
+			return QStringLiteral("#414A57");
+		if(color == QLatin1String("#EAF1F8"))
+			return QStringLiteral("#3D4D61");
+		if(color == QLatin1String("#BFD3E8"))
+			return QStringLiteral("#4D6179");
+	}
+	if(color == QLatin1String("#07142A") || color == QLatin1String("#091A36") ||
+		color == QLatin1String("#353739"))
+		return QStringLiteral("#E5EAF1");
+	if(color == QLatin1String("#003168") || color == QLatin1String("#203E8A"))
+		return QStringLiteral("#BFD3E8");
+	if(color == QLatin1String("#415982") || color == QLatin1String("#607496") ||
+		color == QLatin1String("#83612D"))
+		return color == QLatin1String("#83612D")
+			? QStringLiteral("#E4C57A") : QStringLiteral("#AAB7CA");
+	if(color == QLatin1String("#2F70B6"))
+		return QStringLiteral("#82B5EE");
+	if(color == QLatin1String("#1A641B"))
+		return QStringLiteral("#8FCE91");
+	return color;
+}
+
+static QString darkStyleSheet(const QString &styleSheet)
+{
+	static const QRegularExpression declaration(
+		QStringLiteral(R"((?<![\w-])((?:placeholder-text-color|text-decoration|color|background(?:-color)?|border(?:-[\w-]+)?|outline-color)\s*:[^;{}]*?)(#[\da-fA-F]{3,8}))"),
+		QRegularExpression::CaseInsensitiveOption);
+	QString result;
+	qsizetype offset = 0;
+	auto matches = declaration.globalMatch(styleSheet);
+	while(matches.hasNext())
+	{
+		const auto match = matches.next();
+		const QString property = match.captured(1);
+		const QString value = match.captured(2);
+		const bool background = property.startsWith(QLatin1String("background"), Qt::CaseInsensitive);
+		const bool border = property.startsWith(QLatin1String("border"), Qt::CaseInsensitive) ||
+			property.startsWith(QLatin1String("outline"), Qt::CaseInsensitive);
+		result += styleSheet.mid(offset, match.capturedStart(1) - offset);
+		result += property;
+		result += darkColor(value, background, border);
+		offset = match.capturedEnd(2);
+	}
+	result += styleSheet.mid(offset);
+	result.replace(QStringLiteral("stop:0 white, stop:0.59 white"),
+		QStringLiteral("stop:0 #20252D, stop:0.59 #20252D"), Qt::CaseInsensitive);
+	return result;
+}
+
+static void updateWidgetTheme(QWidget *widget, bool dark)
+{
+	static constexpr auto sourceProperty = "_digidoc4SourceStyleSheet";
+	static constexpr auto appliedProperty = "_digidoc4AppliedStyleSheet";
+	const QString current = widget->styleSheet();
+	if(widget->property(appliedProperty).isValid() &&
+		widget->property(appliedProperty).toString() == current)
+		return;
+
+	const QString source = widget->property(sourceProperty).isValid()
+		? widget->property(sourceProperty).toString() : current;
+	const QString themed = dark ? darkStyleSheet(source) : source;
+	widget->setProperty(sourceProperty, source);
+	widget->setProperty(appliedProperty, themed);
+	if(themed != current)
+		widget->setStyleSheet(themed);
 }
 
 class DigidocConf final: public digidoc::XmlConfCurrent
@@ -355,6 +464,7 @@ struct Application::Private
 	QTimer		lastWindowTimer;
 	std::unique_ptr<QLockFile> lockFile;
 	volatile bool ready = false;
+	bool darkTheme = false;
 
 	~Private() {
 		delete cryptoManager;
@@ -423,6 +533,18 @@ Application::Application( int &argc, char **argv )
 	setPalette(p);
 	setStyleSheet(QStringLiteral(
 		"QDialogButtonBox { dialogbuttonbox-buttons-have-icons: 0; }\n"));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+	connect(styleHints(), &QStyleHints::colorSchemeChanged, this, [this](Qt::ColorScheme scheme) {
+		if(scheme != Qt::ColorScheme::Unknown)
+			setDarkTheme(scheme == Qt::ColorScheme::Dark);
+	});
+	const auto colorScheme = styleHints()->colorScheme();
+	const bool darkTheme = colorScheme == Qt::ColorScheme::Dark ||
+		(colorScheme == Qt::ColorScheme::Unknown && palette().color(QPalette::Window).lightness() < 128);
+#else
+	const bool darkTheme = palette().color(QPalette::Window).lightness() < 128;
+#endif
+	setDarkTheme(darkTheme);
 	QNetworkProxyFactory::setUseSystemConfiguration(true);
 	QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Roboto-Bold.ttf"));
 	QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Roboto-Regular.ttf"));
@@ -709,6 +831,23 @@ bool Application::event(QEvent *event)
 	return QApplication::event(event);
 }
 
+void Application::setDarkTheme(bool enabled)
+{
+	if(d->darkTheme == enabled)
+		return;
+	d->darkTheme = enabled;
+
+	QPalette p = palette();
+	const QColor linkColor = enabled ? QColor(QStringLiteral("#82B5EE")) :
+		QColor(QStringLiteral("#2F70B6"));
+	p.setBrush(QPalette::Link, QBrush(linkColor));
+	p.setBrush(QPalette::LinkVisited, QBrush(linkColor));
+	setPalette(p);
+
+	for(QWidget *widget: allWidgets())
+		updateWidgetTheme(widget, enabled);
+}
+
 bool Application::isContainerExtension(QStringView suffix)
 {
 	static constexpr std::array extensions {
@@ -864,6 +1003,17 @@ bool Application::notify(QObject *object, QEvent *event)
 {
 	try
 	{
+		if(auto widget = qobject_cast<QWidget*>(object);
+			widget && (event->type() == QEvent::StyleChange || event->type() == QEvent::Polish))
+			updateWidgetTheme(widget, d->darkTheme);
+#if QT_VERSION < QT_VERSION_CHECK(6, 5, 0)
+		if(event->type() == QEvent::ApplicationPaletteChange)
+			setDarkTheme(palette().color(QPalette::Window).lightness() < 128);
+#else
+		if(event->type() == QEvent::ApplicationPaletteChange &&
+			styleHints()->colorScheme() == Qt::ColorScheme::Unknown)
+			setDarkTheme(palette().color(QPalette::Window).lightness() < 128);
+#endif
 		return QApplication::notify(object, event);
 	}
 	catch( const digidoc::Exception &e )

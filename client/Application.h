@@ -86,6 +86,7 @@ private:
 	static void closeWindow();
 	static void msgHandler(QtMsgType type, const QMessageLogContext &ctx, const QString &msg);
 	static void parseArgs(QStringList args);
+	void setDarkTheme(bool enabled);
 	static void showWarning(const QString &title, const digidoc::Exception &e);
 #ifdef Q_OS_MACOS
 	static void initMacServices();
